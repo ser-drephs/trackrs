@@ -115,7 +115,8 @@ impl Timesheet {
         Ok(self.worktime(settings, now)? - self.expected_worktime(settings)?)
     }
 
-    fn longer_break(
+    /// Break taken or the expected break, whichever is longer.
+    pub(crate) fn longer_break(
         &self,
         settings: &Settings,
         now: DateTime<FixedOffset>

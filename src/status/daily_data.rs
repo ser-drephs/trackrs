@@ -31,7 +31,7 @@ impl DailyData {
         let day = DailyData {
             start: timesheet.start(),
             end: timesheet.end(),
-            r#break: Some(timesheet.break_taken()),
+            r#break: Some(timesheet.longer_break(settings, now)?),
             worktime: timesheet.worktime(settings, now)?,
             overtime: timesheet.overtime(settings, now)?,
         };
@@ -49,7 +49,7 @@ impl DailyData {
         self.end.as_ref()
     }
 
-    /// Total of the breaks taken, `None` for a day without entries.
+    /// Break taken or the expected break, whichever is longer, `None` for a day without entries.
     pub fn r#break(&self) -> Option<&StatusTime> {
         self.r#break.as_ref()
     }
@@ -121,6 +121,34 @@ mod tests {
     }
 
     #[test]
+    fn should_have_the_expected_break_if_no_break_was_taken() -> Result<(), TrackerError> {
+        let timesheet = timesheet(17, &[(Status::Connect, 8, 0), (Status::End, 17, 0)]);
+        let day = DailyData::new(date(17), &timesheet, &settings(), at(21, 12, 0))?;
+
+        assert_eq!("00:30", day.r#break().unwrap().to_string());
+        assert_eq!("08:30", day.worktime().to_string());
+        Ok(())
+    }
+
+    #[test]
+    fn should_keep_a_break_taken_longer_than_expected() -> Result<(), TrackerError> {
+        let timesheet = timesheet(
+            17,
+            &[
+                (Status::Connect, 8, 0),
+                (Status::Break, 12, 0),
+                (Status::Connect, 13, 0),
+                (Status::End, 17, 0),
+            ]
+        );
+        let day = DailyData::new(date(17), &timesheet, &settings(), at(21, 12, 0))?;
+
+        assert_eq!("01:00", day.r#break().unwrap().to_string());
+        assert_eq!("08:00", day.worktime().to_string());
+        Ok(())
+    }
+
+    #[test]
     fn should_only_miss_the_target_worktime_on_a_day_without_entries() -> Result<(), TrackerError> {
         // Tuesday has a target of 8 hours.
         let day = DailyData::new(date(18), &Timesheet::default(), &settings(), at(21, 12, 0))?;
@@ -147,6 +175,7 @@ mod tests {
 
         assert!(day.end().is_none());
         // Two hours online with the expected break of 30 minutes.
+        assert_eq!("00:30", day.r#break().unwrap().to_string());
         assert_eq!("01:30", day.worktime().to_string());
         Ok(())
     }
